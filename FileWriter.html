@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10131a"><title>IMAGE CODE v5</title>
+<style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#1b2230;--line:#344158;--accent:#77d7c5;--muted:#aab5c7}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:#eef3fa;font:15px system-ui,sans-serif}main{max-width:760px;margin:auto}
+h1{font-size:25px;margin:4px 0}h2{font-size:19px;margin:0 0 8px}p{color:var(--muted);line-height:1.55}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;margin:14px 0}
+label{display:block;font-weight:650;margin:12px 0 7px}input,select,textarea,button{font:inherit}
+input[type=file],select,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:9px;background:#111824;color:#fff}
+textarea{min-height:125px;resize:vertical;overflow-wrap:anywhere;line-height:1.5}
+button{border:0;border-radius:9px;padding:12px 15px;background:var(--accent);color:#10201e;font-weight:750;cursor:pointer;margin:7px 6px 0 0}
+button.secondary{background:#344158;color:#fff}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1;min-width:125px}
+small,.hint{color:var(--muted);font-size:12px}.status{min-height:22px;color:var(--accent);margin-top:9px}
+.stats{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:9px}
+#preview{display:none;max-width:100%;max-height:210px;object-fit:contain;border-radius:8px;margin-top:10px}
+#partText{min-height:150px;font-size:13px}.meter{height:8px;background:#0d121b;border-radius:8px;overflow:hidden;margin:9px 0}.meter>i{display:block;height:100%;width:0;background:var(--accent)}
+</style></head><body><main>
+<h1>IMAGE CODE <small>v5</small></h1>
+<p>対応形式（AVIF・WebP・JPEG）と色数削減・ピクセルRLE圧縮を比較し、画像に合った方式で文字列化します。</p>
+
+<section class="panel">
+<h2>① ファイルを文字列化</h2>
+<label for="file">ファイル</label><input id="file" type="file">
+<img id="preview" alt="画像プレビュー">
+<label for="mode">変換モード</label>
+<select id="mode">
+<option value="auto" selected>自動選択（対応画像形式とピクセル圧縮を比較）</option>
+<option value="pixel">ピクセル圧縮（色数削減＋RLE）</option>
+<option value="smart">写真圧縮（対応形式を自動選択）</option>
+<option value="lossless">完全復元（元データを保持）</option>
+</select>
+<div id="pixelOptions">
+<label for="colorCount">色数（少ないほど軽量・画質低下）</label>
+<select id="colorCount">
+<option value="16">16色（超軽量）</option>
+<option value="256" selected>256色（おすすめ）</option>
+<option value="65536">65,536色（高画質）</option>
+<option value="16777216">約1,677万色（フルカラー）</option>
+</select>
+<p class="hint">透明度は保持します。イラスト・ロゴ・ドット絵ではRLEが効きやすく、写真ではJPEG・WebP・AVIFが小さくなる場合があります。</p>
+</div>
+<div id="imageOptions">
+<label for="quality">画像品質：<span id="qv">0.60</span></label>
+<input id="quality" type="range" min=".25" max=".9" step=".01" value=".60" style="width:100%">
+<label for="maxSide">画像の最大辺（縦横比を維持）</label>
+<select id="maxSide">
+<option value="24">24 px（極小ドット）</option>
+<option value="32">32 px（小さなドット絵）</option>
+<option value="48">48 px</option>
+<option value="64">64 px（ドット絵向け）</option>
+<option value="96">96 px</option>
+<option value="128">128 px（アイコン向け）</option>
+<option value="160">160 px</option>
+<option value="240">240 px</option>
+<option value="320">320 px</option>
+<option value="400">400 px</option>
+<option value="480">480 px</option>
+<option value="640">640 px</option>
+<option value="720">720 px</option>
+<option value="800">800 px</option>
+<option value="960" selected>960 px（標準）</option>
+<option value="1024">1024 px</option>
+<option value="1280">1280 px</option>
+<option value="1600">1600 px</option>
+<option value="1920">1920 px（フルHD相当）</option>
+<option value="2560">2560 px</option>
+<option value="original">元サイズ（縮小しない）</option>
+</select>
+<p class="hint">24〜128 pxを選ぶと、低解像度のドット絵風にできます。縦横比は維持され、指定値は画像の長辺の上限です。軽量化モードでは元画像と完全一致しません。</p>
+</div>
+<label for="partSize">1パートの文字数</label>
+<select id="partSize"><option value="1500">1,500（かなり安全）</option><option value="3000" selected>3,000（おすすめ）</option><option value="5000">5,000</option><option value="8000">8,000</option></select>
+<div class="row"><button id="encode">符号化する</button></div>
+<div class="stats"><span id="originalStat">元サイズ：—</span><span id="encodedStat">符号化後：—</span><span id="partsStat">分割数：—</span></div>
+<div class="meter"><i id="bar"></i></div>
+<div id="encodeStatus" class="status" role="status"></div>
+<div id="partsArea" hidden>
+<label for="partSelect">コピーするパート</label><select id="partSelect"></select>
+<textarea id="partText" readonly spellcheck="false"></textarea>
+<div class="row"><button id="copyPart">このパートをコピー</button><button class="secondary" id="downloadAll">全パートをTXT保存</button></div>
+<p class="hint">全パートを順番どおり保存してください。復元時は全パートをまとめて貼り付けます。順番が前後しても復元できます。</p>
+</div>
+</section>
+
+<section class="panel">
+<h2>② 文字列から復元</h2>
+<label for="inputCode">全パートを貼り付け（複数行でOK）</label>
+<textarea id="inputCode" placeholder="IC5P|... のパートをすべて貼り付け"></textarea>
+<div class="row"><button id="decode">復元して保存</button><button id="clearInput" class="secondary" type="button">クリア</button></div>
+<div id="decodeStatus" class="status" role="status"></div>
+</section>
+<p class="hint">IC4・IC5形式に対応。画像は対応形式とピクセル圧縮（色数削減＋RLE）を比較できます。</p>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,./:;<=>?@[]^_`{|}~"';
+const enc91=data=>{
+ let b=0,n=0,out="";
+ for(const x of data){
+  b|=x<<n;n+=8;
+  if(n>13){let v=b&8191;if(v>88){b>>=13;n-=13}else{v=b&16383;b>>=14;n-=14}out+=alphabet[v%91]+alphabet[Math.floor(v/91)]}
+ }
+ if(n){out+=alphabet[b%91];if(n>7||b>90)out+=alphabet[Math.floor(b/91)]}
+ return out;
+};
+const dec91=s=>{
+ let b=0,n=0,v=-1,out=[];
+ for(const ch of s){const c=alphabet.indexOf(ch);if(c<0)throw Error("文字列に使えない文字があります");
+  if(v<0)v=c;else{v+=c*91;b|=v<<n;n+=(v&8191)>88?13:14;while(n>=8){out.push(b&255);b>>=8;n-=8}v=-1}}
+ if(v>=0)out.push((b|(v<<n))&255);return new Uint8Array(out);
+};
+const te=new TextEncoder(),td=new TextDecoder();
+const safeName=s=>(s||"restored-file").replace(/[\\/:*?"<>|]/g,"_").slice(0,120);
+async function gzip(data){if(!("CompressionStream"in window))return null;try{return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer())}catch{return null}}
+async function ungzip(data){if(!("DecompressionStream"in window))throw Error("このブラウザはGZIP復元に未対応です");return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())}
+function putVar(out,n){while(n>127){out.push((n&127)|128);n=Math.floor(n/128)}out.push(n)}
+function getVar(data,state){let n=0,m=1,b;do{if(state.i>=data.length)throw Error("RLEデータが途中で切れています");b=data[state.i++];n+=(b&127)*m;m*=128;if(m>2**35)throw Error("RLE長が不正です")}while(b&128);return n}
+function makeRLE(src,pb){
+ const pixels=src.length/pb,out=[];let p=0;
+ while(p<pixels){
+  let run=1,off=p*pb;
+  while(p+run<pixels&&run<0x7fffffff){let q=(p+run)*pb,eq=true;for(let j=0;j<pb;j++)if(src[off+j]!==src[q+j]){eq=false;break}if(!eq)break;run++}
+  if(run>=3){out.push(1);putVar(out,run);for(let j=0;j<pb;j++)out.push(src[off+j]);p+=run;continue}
+  const start=p;p+=run;
+  while(p<pixels){let r=1,o=p*pb;while(p+r<pixels){let q=(p+r)*pb,eq=true;for(let j=0;j<pb;j++)if(src[o+j]!==src[q+j]){eq=false;break}if(!eq)break;r++}if(r>=3)break;p+=r}
+  const count=p-start;out.push(0);putVar(out,count);for(let j=start*pb;j<p*pb;j++)out.push(src[j]);
+ }
+ return new Uint8Array(out)
+}
+function readRLE(data,pixelCount,pb){
+ const out=new Uint8Array(pixelCount*pb),st={i:0};let p=0;
+ while(st.i<data.length&&p<pixelCount){const tag=data[st.i++],count=getVar(data,st);if(!count||p+count>pixelCount)throw Error("RLEのピクセル数が不正です");
+  if(tag===1){if(st.i+pb>data.length)throw Error("RLE色データが不足しています");for(let j=0;j<count;j++)out.set(data.subarray(st.i,st.i+pb),(p+j)*pb);st.i+=pb}
+  else if(tag===0){const n=count*pb;if(st.i+n>data.length)throw Error("RLEデータが不足しています");out.set(data.subarray(st.i,st.i+n),p*pb);st.i+=n}
+  else throw Error("未知のRLE命令です");p+=count
+ }
+ if(p!==pixelCount||st.i!==data.length)throw Error("RLEデータの長さが一致しません");return out
+}
+function packColor(r,g,b,mode){
+ if(mode===16)return [((r>>6)<<2)|((g>>7)<<1)|(b>>7)];
+ if(mode===256)return [((r>>5)<<5)|((g>>5)<<2)|(b>>6)];
+ if(mode===65536){const v=((r>>3)<<11)|((g>>2)<<5)|(b>>3);return [v>>8,v&255]}
+ return [r,g,b]
+}
+function unpackColor(a,mode){
+ if(mode===16)return [((a[0]>>2)&3)*85,((a[0]>>1)&1)*255,(a[0]&1)*255];
+ if(mode===256)return [((a[0]>>5)&7)*255/7,((a[0]>>2)&7)*255/7,(a[0]&3)*85];
+ if(mode===65536){const v=(a[0]<<8)|a[1];return [((v>>11)&31)*255/31,((v>>5)&63)*255/63,(v&31)*255/31]}
+ return [a[0],a[1],a[2]]
+}
+async function compressedImageCandidate(file){
+ const bmp=await createImageBitmap(file),max=$("maxSide").value==="original"?Math.max(bmp.width,bmp.height):Number($("maxSide").value),scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
+ const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bmp.width*scale));canvas.height=Math.max(1,Math.round(bmp.height*scale));
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();
+ const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;let hasAlpha=false;
+ for(let i=3;i<rgba.length;i+=4){if(rgba[i]!==255){hasAlpha=true;break}}
+ const quality=Number($("quality").value),types=hasAlpha?["image/avif","image/webp","image/png"]:["image/avif","image/webp","image/jpeg","image/png"];
+ const extensions={"image/avif":"avif","image/webp":"webp","image/jpeg":"jpg","image/png":"png"};
+ let best=null;
+ for(const type of types){
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(x=>x?resolve(x):reject(Error(type+"変換に失敗しました")),type,quality));
+  if(blob.type!==type)continue;
+  const data=new Uint8Array(await blob.arrayBuffer()),ext=extensions[type];
+  const meta={v:5,n:safeName(file.name.replace(/\.[^.]+$/,"")+"."+ext),t:type,m:"raw"};
+  const score=enc91(te.encode(JSON.stringify(meta))).length+1+enc91(data).length;
+  if(!best||score<best.score)best={meta,data,score};
+ }
+ if(!best)throw Error("このブラウザで利用できる画像形式がありません");
+ return best
+}
+async function pixelCandidate(file){
+ const bmp=await createImageBitmap(file),max=$("maxSide").value==="original"?Math.max(bmp.width,bmp.height):Number($("maxSide").value),scale=Math.min(1,max/Math.max(bmp.width,bmp.height));
+ const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bmp.width*scale));canvas.height=Math.max(1,Math.round(bmp.height*scale));
+ const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close();
+ const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data,mode=Number($("colorCount").value),cb=mode===16||mode===256?1:mode===65536?2:3,pb=cb+1,raw=new Uint8Array(canvas.width*canvas.height*pb);
+ for(let i=0,j=0;i<rgba.length;i+=4){const c=packColor(rgba[i],rgba[i+1],rgba[i+2],mode);for(let k=0;k<cb;k++)raw[j++]=c[k];raw[j++]=rgba[i+3]}
+ const rle=makeRLE(raw,pb),candidates=[{data:raw,m:"px-raw"},{data:rle,m:"px-rle"}];
+ let best=null;
+ for(const c of candidates){const z=await gzip(c.data);for(const x of z&&z.length<c.data.length?[{data:c.data,m:c.m},{data:z,m:c.m+"-gz"}]:[{data:c.data,m:c.m}]){
+  const meta={v:5,n:safeName(file.name.replace(/\.[^.]+$/,"")+".png"),t:"image/png",m:x.m,p:{w:canvas.width,h:canvas.height,c:mode,pb}};
+  const score=enc91(te.encode(JSON.stringify(meta))).length+1+enc91(x.data).length;
+  if(!best||score<best.score)best={meta,data:x.data,score}
+ }}
+ return best
+}
+async function restorePixel(data,meta){
+ let raw=data;if(meta.m.endsWith("-gz"))raw=await ungzip(raw);
+ const p=meta.p,mode=Number(p.c),cb=mode===16||mode===256?1:mode===65536?2:3,pb=cb+1;
+ if(p.pb!==pb||!p.w||!p.h||p.w*p.h>50000000)throw Error("画像情報が不正または大きすぎます");
+ if(meta.m.startsWith("px-rle"))raw=readRLE(raw,p.w*p.h,pb);
+ if(raw.length!==p.w*p.h*pb)throw Error("ピクセルデータの長さが不正です");
+ const canvas=document.createElement("canvas");canvas.width=p.w;canvas.height=p.h;const ctx=canvas.getContext("2d"),im=ctx.createImageData(p.w,p.h);
+ for(let i=0,j=0;i<raw.length;i+=pb){const c=unpackColor(raw.subarray(i,i+cb),mode);im.data[j++]=Math.round(c[0]);im.data[j++]=Math.round(c[1]);im.data[j++]=Math.round(c[2]);im.data[j++]=raw[i+cb]}
+ ctx.putImageData(im,0,0);const blob=await new Promise((res,rej)=>canvas.toBlob(x=>x?res(x):rej(Error("PNG生成に失敗しました")),"image/png"));
+ return new Uint8Array(await blob.arrayBuffer())
+}
+function splitPackage(meta,data){
+ const packed=enc91(te.encode(JSON.stringify(meta)))+"-"+enc91(data);
+ const size=Number($("partSize").value),total=Math.ceil(packed.length/size);
+ const rnd=crypto.getRandomValues(new Uint8Array(6)),id=Array.from(rnd,x=>alphabet[x%91]).join("");
+ return Array.from({length:total},(_,i)=>`I${id}.${i+1}.${total}:${packed.slice(i*size,(i+1)*size)}`);
+}
+let parts=[];
+$("quality").addEventListener("input",()=> $("qv").textContent=Number($("quality").value).toFixed(2));
+$("mode").addEventListener("change",()=>{const m=$("mode").value;$("imageOptions").hidden=m==="lossless";$("pixelOptions").hidden=!(m==="pixel"||m==="auto")});
+$("file").addEventListener("change",()=>{const f=$("file").files[0];$("preview").style.display="none";if(f&&f.type.startsWith("image/")){$("preview").src=URL.createObjectURL(f);$("preview").style.display="block"}});
+$("encode").addEventListener("click",async()=>{
+ const f=$("file").files[0];if(!f){$("encodeStatus").textContent="先にファイルを選択してください";return}
+ const btn=$("encode");btn.disabled=true;$("encodeStatus").textContent="圧縮・符号化中…";$("partsArea").hidden=true;
+ try{
+  let data=new Uint8Array(await f.arrayBuffer()),meta={v:5,n:safeName(f.name),t:f.type||"application/octet-stream",m:"raw"};
+  const mode=$("mode").value;
+  if(f.type.startsWith("image/")&&mode==="auto"){
+   const oldSide=$("maxSide").value,oldQuality=$("quality").value,oldColors=$("colorCount").value;
+   let best=null;
+   const sizes=["480","960","1280"],qualities=[".4",".6",".8"],colors=["16","256","65536","16777216"];
+   for(const side of sizes){
+    $("maxSide").value=side;
+    for(const q of qualities){
+     $("quality").value=q;
+     const codec=await compressedImageCandidate(f);
+     if(!best||codec.score<best.score)best=codec;
+    }
+    for(const color of colors){
+     $("colorCount").value=color;
+     const px=await pixelCandidate(f);
+     if(!best||px.score<best.score)best=px;
+    }
+   }
+   $("maxSide").value=oldSide;$("quality").value=oldQuality;$("colorCount").value=oldColors;
+   meta=best.meta;data=best.data;
+  }else if(f.type.startsWith("image/")&&mode==="pixel"){
+   const px=await pixelCandidate(f);meta=px.meta;data=px.data;
+  }else if(mode==="smart"&&f.type.startsWith("image/")){
+   const codec=await compressedImageCandidate(f);data=codec.data;meta=codec.meta;
+  }else{
+   const z=await gzip(data);if(z&&z.length<data.length){data=z;meta.m="gzip"}
+  }
+  parts=splitPackage(meta,data);
+  $("partSelect").innerHTML=parts.map((_,i)=>`<option value="${i}">パート ${i+1} / ${parts.length}</option>`).join("");
+  $("partText").value=parts[0];$("partsArea").hidden=false;
+  $("originalStat").textContent=`元サイズ：${f.size.toLocaleString()} bytes`;
+  const all=parts.join("\n");$("encodedStat").textContent=`コード：約${all.length.toLocaleString()}文字`;
+  $("partsStat").textContent=`分割数：${parts.length}`;
+  $("bar").style.width=Math.min(100,100*f.size/Math.max(1,new Blob([all]).size))+"%";
+  $("encodeStatus").textContent=`完了。${parts.length}個に分割しました。`;
+ }catch(e){$("encodeStatus").textContent="エラー："+e.message}
+ finally{btn.disabled=false}
+});
+$("partSelect").addEventListener("change",()=>{$("partText").value=parts[Number($("partSelect").value)]||""});
+async function copyText(t){
+ if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);return true}
+ const a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand("copy")}catch{}a.remove();if(!ok)throw Error("自動コピー非対応");return true;
+}
+$("copyPart").addEventListener("click",async()=>{try{await copyText($("partText").value);$("encodeStatus").textContent="このパートをコピーしました"}catch{$("partText").focus();$("partText").select();$("encodeStatus").textContent="自動コピーできません。選択部分を手動コピーしてください"}});
+$("downloadAll").addEventListener("click",()=>{const blob=new Blob([parts.join("\n")],{type:"text/plain;charset=utf-8"}),u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="image-code-v5-parts.txt";a.click();setTimeout(()=>URL.revokeObjectURL(u),30000)});
+$("clearInput").addEventListener("click",()=>{$("inputCode").value="";$("decodeStatus").textContent="入力欄をクリアしました";$("inputCode").focus()});
+$("decode").addEventListener("click",async()=>{
+ try{
+  $("decodeStatus").textContent="パートを確認中…";
+  const lines=$("inputCode").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),map=new Map();let id="",total=0;
+  for(const line of lines){
+   const old=line.match(/^IC[45]P\|([a-z0-9]+)\|(\d+)\|(\d+)\|([A-Za-z0-9!#$%&()*+,./:;<=>?@\[\]^_`{|}~"-]+)$/);
+   const compact=line.match(/^I(.{6})\.(\d+)\.(\d+):(.+)$/);
+   const m=old||compact;
+   if(!m)throw Error("形式が違うパートがあります");const pid=m[1],ix=m[2],tt=m[3],chunk=m[4];
+   if(id&&id!==pid)throw Error("異なるファイルのパートが混ざっています");id=pid;total=Number(tt);
+   if(Number(ix)<1||Number(ix)>total||map.has(Number(ix)))throw Error("パート番号が重複または不正です");map.set(Number(ix),chunk);
+  }
+  if(!total||map.size!==total)throw Error(`パート不足：${map.size} / ${total}`);
+  let packed="";for(let i=1;i<=total;i++){if(!map.has(i))throw Error(`パート${i}がありません`);packed+=map.get(i)}
+  const at=packed.indexOf("-");if(at<0)throw Error("データ構造が不正です");
+  const meta=JSON.parse(td.decode(dec91(packed.slice(0,at))));if(meta.v!==4&&meta.v!==5)throw Error("バージョンが違います");
+  let data=dec91(packed.slice(at+1));if(meta.m==="gzip")data=await ungzip(data);if(meta.m.startsWith("px-"))data=await restorePixel(data,meta);
+  const blob=new Blob([data],{type:meta.t||"application/octet-stream"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download=safeName(meta.n);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  $("decodeStatus").textContent=`復元完了：${safeName(meta.n)}（${data.length.toLocaleString()} bytes）`;
+ }catch(e){$("decodeStatus").textContent="復元できません："+e.message}
+});
+</script></body></html>
